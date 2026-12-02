@@ -32,7 +32,7 @@ export const MOTIVOS: [MotivoFalta, string][] = [
   ["cansaco", "Cansaço"], ["dor", "Dor/lesão"], ["doenca", "Doente"], ["tempo", "Sem tempo/trabalho"],
   ["viagem", "Viagem"], ["descanso", "Descanso planejado"], ["outro", "Outro"],
 ];
-export interface Falta { motivo: MotivoFalta; nota: string }
+export interface Falta { motivos: MotivoFalta[]; nota: string; motivo?: MotivoFalta }
 export interface DiaDiario { data: string; texto: string; dores: Record<string, "leve" | "dor">; falta: Falta | null }
 export const NOME_TIPO_IA: Record<TipoIA, string> = {
   prontidao: "Antes do treino", pos: "Depois do treino", treino: "Treino", semana: "Semana",

@@ -112,7 +112,7 @@ def test_diario_fatos_e_pos(cliente, monkeypatch):
     cliente.post("/api/v1/sessoes", json={"id": "p2", "data": d(2), "item": "D", "exercicios": ex(240), "dores": {"joelho": "leve"}})
     cliente.post("/api/v1/sessoes", json={"id": "c1", "data": d(1), "item": "RL", "cardio": {"dist": 8, "dur_s": 2880}})
     assert cliente.put(f"/api/v1/diario/{hoje.isoformat()}", json={"texto": "Acordei com o quadril travado", "dores": {"quadril": "dor"}}).status_code == 204
-    assert cliente.put(f"/api/v1/diario/{d(3)}", json={"falta": {"motivo": "cansaco", "nota": "dormi 4h"}}).status_code == 204
+    assert cliente.put(f"/api/v1/diario/{d(3)}", json={"falta": {"motivos": ["cansaco", "dor"], "nota": "dormi 4h"}}).status_code == 204
     assert cliente.put(f"/api/v1/diario/{d(4)}", json={"falta": {"motivo": "xx"}}).status_code == 422
     e = cliente.get("/api/v1/estado").json()
     assert {r["data"] for r in e["diario"]} == {hoje.isoformat(), d(3)}
@@ -122,7 +122,9 @@ def test_diario_fatos_e_pos(cliente, monkeypatch):
     assert "Joelho:" in f and "Leg press: carga 200→240 kg (+20%)" in f and "Quadril:" in f and "diário (doeu)" in f
     assert "Cardio no dia seguinte à perna" in f
     falt = fatos.faltas(carga, hoje - dt.timedelta(days=6), hoje - dt.timedelta(days=1))
-    assert any("motivo: cansaço" in x for x in falt)
+    assert any("motivo: cansaço + dor/lesão" in x for x in falt)
+    assert cliente.put(f"/api/v1/diario/{d(5)}", json={"falta": {"motivo": "viagem"}}).status_code == 204   # formato antigo
+    assert cliente.put(f"/api/v1/diario/{d(6)}", json={"falta": {"motivos": []}}).status_code == 422
 
     saude.coletar(type("S", (), {"get_daily_sleep": lambda s, x: {}, "get_daily_hrv": lambda s, x: {},
                                   "get_daily_summaries": lambda s, a, b: {"data": [{"calendarDate": hoje.isoformat(), "bodyBattery": {"maxValue": 70}}]}})(),

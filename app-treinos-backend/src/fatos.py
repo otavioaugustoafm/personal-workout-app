@@ -186,12 +186,17 @@ def faltas(d: dict, de: date, ate: date) -> list[str]:
         if iso >= inicio and plan != "OFF" and (iso not in com_treino or falta):
             txt = f"{_dia(iso)}: planejado {NOMES.get(plan, plan)}, " + ("não treinou" if iso not in com_treino else "registrou falta")
             if falta:
-                txt += f" — motivo: {MOTIVOS.get(falta.get('motivo'), falta.get('motivo') or '?')}" + (f" (\"{falta['nota'][:200]}\")" if falta.get("nota") else "")
+                txt += f" — motivo: {motivos_txt(falta)}" + (f" (\"{falta['nota'][:200]}\")" if falta.get("nota") else "")
             else:
                 txt += " — sem motivo registrado"
             out.append(txt)
         dia += timedelta(days=1)
     return out
+
+
+def motivos_txt(falta: dict) -> str:
+    ms = falta.get("motivos") or ([falta["motivo"]] if falta.get("motivo") else [])
+    return " + ".join(MOTIVOS.get(m, m) for m in ms) or "?"
 
 
 def linha_diario(r: dict) -> str:
@@ -203,5 +208,5 @@ def linha_diario(r: dict) -> str:
         p.append("dores: " + ", ".join(dores))
     f = r.get("falta")
     if f:
-        p.append(f"não treinou: {MOTIVOS.get(f.get('motivo'), f.get('motivo') or '?')}" + (f" (\"{f['nota'][:200]}\")" if f.get("nota") else ""))
+        p.append(f"não treinou: {motivos_txt(f)}" + (f" (\"{f['nota'][:200]}\")" if f.get("nota") else ""))
     return f"{_dia(r['data'])}: " + " · ".join(p) if p else ""

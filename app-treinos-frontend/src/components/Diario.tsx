@@ -1,7 +1,7 @@
 // Diário do dia (como você está, dores fora do treino) e o motivo de uma falta. Tudo vai para a IA.
 import { useState } from "react";
 import { DORES, ddmm } from "../lib/dominio";
-import { useDiario } from "../lib/diario";
+import { motivosDe, textoMotivos, useDiario } from "../lib/diario";
 import { MOTIVOS, type MotivoFalta } from "../lib/saude";
 import { useStore } from "../lib/storeContext";
 
@@ -64,31 +64,32 @@ export function DiarioHoje({ data }: { data: string }) {
 export function MotivoFaltaForm({ data, aoTerminar, pular }: { data: string; aoTerminar: () => void; pular?: string }) {
   const store = useStore();
   const atual = useDiario(data);
-  const [motivo, setMotivo] = useState<MotivoFalta | null>(atual.falta?.motivo || null);
+  const [motivos, setMotivos] = useState<MotivoFalta[]>(motivosDe(atual.falta));
   const [nota, setNota] = useState(atual.falta?.nota || "");
   const [salvando, setSalvando] = useState(false);
   const salvar = async () => {
-    if (!motivo) { aoTerminar(); return; }
+    if (!motivos.length) { aoTerminar(); return; }
     setSalvando(true);
-    if (await store.salvarDiario({ ...atual, falta: { motivo, nota } })) store.aviso(`Motivo de ${ddmm(data)} anotado`);
+    if (await store.salvarDiario({ ...atual, falta: { motivos, nota } })) store.aviso(`Motivo de ${ddmm(data)} anotado`);
     setSalvando(false);
     aoTerminar();
   };
   return (
     <div className="motivo">
-      <span className="lbl">Por que não treinou? <span style={{ color: "var(--faint)" }}>(opcional)</span></span>
+      <span className="lbl">Por que não treinou? <span style={{ color: "var(--faint)" }}>(opcional; pode marcar mais de um)</span></span>
       <div className="dchips">
         {MOTIVOS.map(([k, l]) => (
-          <button key={k} type="button" className={"dchip " + (motivo === k ? "leve" : "")} aria-pressed={motivo === k} onClick={() => setMotivo(motivo === k ? null : k)}>{l}</button>
+          <button key={k} type="button" className={"dchip " + (motivos.includes(k) ? "leve" : "")} aria-pressed={motivos.includes(k)}
+            onClick={() => setMotivos((m) => (m.includes(k) ? m.filter((x) => x !== k) : [...m, k]))}>{l}</button>
         ))}
       </div>
-      {motivo && (
+      {motivos.length > 0 && (
         <input className="inp" maxLength={1000} value={nota} placeholder="Detalhe, se quiser (ex.: dormi 4h)" aria-label="Detalhe do motivo"
           onChange={(e) => setNota(e.target.value)} />
       )}
       <div className="row">
-        <button className="btn small fill" type="button" disabled={salvando} onClick={salvar}>{motivo ? (salvando ? "Salvando…" : "Salvar motivo") : (pular || "Pular")}</button>
-        {motivo && <button className="btn small ghost" type="button" onClick={aoTerminar}>Cancelar</button>}
+        <button className="btn small fill" type="button" disabled={salvando} onClick={salvar}>{motivos.length ? (salvando ? "Salvando…" : "Salvar motivo") : (pular || "Pular")}</button>
+        {motivos.length > 0 && <button className="btn small ghost" type="button" onClick={aoTerminar}>Cancelar</button>}
       </div>
     </div>
   );
@@ -99,12 +100,12 @@ export function NaoVouTreinar({ data }: { data: string }) {
   const store = useStore();
   const atual = useDiario(data);
   const [aberto, setAberto] = useState(false);
-  const motivo = atual.falta ? MOTIVOS.find(([k]) => k === atual.falta!.motivo)?.[1] : null;
+  const motivo = textoMotivos(atual.falta);
   if (aberto) return <div className="card askcard"><MotivoFaltaForm data={data} aoTerminar={() => setAberto(false)} pular="Fechar" /></div>;
   if (motivo) {
     return (
       <div className="card askcard">
-        <span style={{ flex: 1, minWidth: 220 }}>Hoje você não vai treinar: <b>{motivo.toLowerCase()}</b>{atual.falta!.nota ? ` (“${atual.falta!.nota}”)` : ""}.</span>
+        <span style={{ flex: 1, minWidth: 220 }}>Hoje você não vai treinar: <b>{motivo}</b>{atual.falta!.nota ? ` (“${atual.falta!.nota}”)` : ""}.</span>
         <div className="row">
           <button className="btn small ghost" type="button" onClick={() => setAberto(true)}>Mudar</button>
           <button className="btn small ghost" type="button" onClick={() => store.salvarDiario({ ...atual, falta: null })}>Vou treinar sim</button>

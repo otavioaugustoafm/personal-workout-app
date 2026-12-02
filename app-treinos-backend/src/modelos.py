@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 ITENS = ("A", "B", "C", "D", "RQ", "RL", "LG", "BK", "BI", "BR", "NT", "OFF")
 FICHAS = ("A", "B", "C", "D")
@@ -87,8 +87,21 @@ MotivoFalta = Literal["cansaco", "dor", "doenca", "tempo", "viagem", "descanso",
 
 
 class FaltaPayload(BaseModel):
-    motivo: MotivoFalta
+    """Um ou mais motivos (ex.: cansaço e dor). Aceita o formato antigo {"motivo": "..."}."""
+    motivos: list[MotivoFalta] = Field(..., min_length=1, max_length=7)
     nota: str = Field("", max_length=1000)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _antigo(cls, v):
+        if isinstance(v, dict) and "motivo" in v and "motivos" not in v:
+            v = {**v, "motivos": [v["motivo"]]}
+        return v
+
+    @field_validator("motivos")
+    @classmethod
+    def _sem_repetir(cls, v):
+        return list(dict.fromkeys(v))
 
 
 class DiarioPayload(BaseModel):

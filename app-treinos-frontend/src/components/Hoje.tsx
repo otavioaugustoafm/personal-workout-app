@@ -7,8 +7,7 @@ import { fmtInt } from "../lib/dominio";
 import GarminFila from "./GarminFila";
 import { ProntidaoHoje } from "./IA";
 import { DiarioHoje, MotivoFaltaForm, NaoVouTreinar } from "./Diario";
-import { useDiario } from "../lib/diario";
-import { MOTIVOS } from "../lib/saude";
+import { textoMotivos, useDiario } from "../lib/diario";
 import Treino from "./Treino";
 
 export function ResumoSessao({ s }: { s: Sessao }) {
@@ -161,11 +160,11 @@ function DetalheDia({ w, i, voltar, pedirDesfazer, confirmar, registroRapido, ab
     );
   } else if (ds.st === "miss" || ds.st === "pre") {
     const conf = S.respondidos[d] === "nao";
-    const motivo = diario.falta ? MOTIVOS.find(([k]) => k === diario.falta!.motivo)?.[1] : null;
+    const motivo = textoMotivos(diario.falta);
     corpo = (
       <>
         <p className="sub" style={{ margin: 0 }}>{ds.st === "pre" ? "Antes de você começar a usar o app. Não conta como falta." : "Sem registro neste dia."}
-          {motivo && <> Motivo: <b>{motivo.toLowerCase()}</b>{diario.falta!.nota ? ` (“${diario.falta!.nota}”)` : ""}.</>}</p>
+          {motivo && <> Motivo: <b>{motivo}</b>{diario.falta!.nota ? ` (“${diario.falta!.nota}”)` : ""}.</>}</p>
         {ds.st === "miss" && std !== "OFF" && (motivoAberto
           ? <MotivoFaltaForm data={d} aoTerminar={() => setMotivoAberto(false)} pular="Fechar" />
           : <button className="btn small ghost" type="button" style={{ alignSelf: "flex-start" }} onClick={() => setMotivoAberto(true)}>{motivo ? "Mudar motivo" : "Anotar por que não treinei"}</button>)}
