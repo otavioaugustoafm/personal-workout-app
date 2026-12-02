@@ -93,3 +93,28 @@ export function MotivoFaltaForm({ data, aoTerminar, pular }: { data: string; aoT
     </div>
   );
 }
+
+/** Na aba Hoje, antes de treinar: avisar que hoje não vai dar (e por quê). */
+export function NaoVouTreinar({ data }: { data: string }) {
+  const store = useStore();
+  const atual = useDiario(data);
+  const [aberto, setAberto] = useState(false);
+  const motivo = atual.falta ? MOTIVOS.find(([k]) => k === atual.falta!.motivo)?.[1] : null;
+  if (aberto) return <div className="card askcard"><MotivoFaltaForm data={data} aoTerminar={() => setAberto(false)} pular="Fechar" /></div>;
+  if (motivo) {
+    return (
+      <div className="card askcard">
+        <span style={{ flex: 1, minWidth: 220 }}>Hoje você não vai treinar: <b>{motivo.toLowerCase()}</b>{atual.falta!.nota ? ` (“${atual.falta!.nota}”)` : ""}.</span>
+        <div className="row">
+          <button className="btn small ghost" type="button" onClick={() => setAberto(true)}>Mudar</button>
+          <button className="btn small ghost" type="button" onClick={() => store.salvarDiario({ ...atual, falta: null })}>Vou treinar sim</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}>
+      <button className="btn small ghost" type="button" onClick={() => setAberto(true)}>Hoje não vou treinar</button>
+    </div>
+  );
+}

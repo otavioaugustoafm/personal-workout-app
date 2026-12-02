@@ -6,7 +6,7 @@ import { cardioLine, doresTexto, exValido, volume } from "../lib/treino";
 import { fmtInt } from "../lib/dominio";
 import GarminFila from "./GarminFila";
 import { ProntidaoHoje } from "./IA";
-import { DiarioHoje, MotivoFaltaForm } from "./Diario";
+import { DiarioHoje, MotivoFaltaForm, NaoVouTreinar } from "./Diario";
 import { useDiario } from "../lib/diario";
 import { MOTIVOS } from "../lib/saude";
 import Treino from "./Treino";
@@ -239,6 +239,9 @@ function AreaDeHoje({ w, outro, fecharOutro, abrirOutro, pedirDesfazer, confirma
     );
   }
   const inicial = outro ? (outro.data ? S.padrao[(new Date(outro.data + "T12:00").getDay() + 6) % 7] : "A") : treinoDeHoje(S);
-  return <Treino key={(outro?.data || "hoje") + (outro ? "-outro" : "")} itemInicial={inicial} dataFixa={outro?.data || null}
-    extra={!!outro} onCancelar={outro ? fecharOutro : undefined} onSalvo={fecharOutro} />;
+  return <>
+    {!outro && inicial !== "OFF" && <NaoVouTreinar data={d} />}
+    <Treino key={(outro?.data || "hoje") + (outro ? "-outro" : "")} itemInicial={inicial} dataFixa={outro?.data || null}
+    extra={!!outro} onCancelar={outro ? fecharOutro : undefined} onSalvo={fecharOutro} />
+  </>;
 }

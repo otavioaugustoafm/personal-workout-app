@@ -140,7 +140,8 @@ export function dayState(w: Semana, i: number): { st: EstadoDia; it: ItemId; lab
 /** Dia que passou sem registro e sem resposta: o app pergunta se você treinou. */
 export function diaSemResposta(S: Estado, w: Semana): number {
   for (let i = w.ti - 1; i >= 0; i--) {
-    if (!w.pre[i] && !w.byDay[i].length && !S.respondidos[w.dates[i]] && w.padrao[i] !== "OFF") return i;
+    const faltaAnotada = S.diario?.some((x) => x.data === w.dates[i] && x.falta);
+    if (!w.pre[i] && !w.byDay[i].length && !S.respondidos[w.dates[i]] && !faltaAnotada && w.padrao[i] !== "OFF") return i;
   }
   return -1;
 }
