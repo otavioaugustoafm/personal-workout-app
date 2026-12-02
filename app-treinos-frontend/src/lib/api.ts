@@ -42,7 +42,7 @@ export function mensagemDeErro(erro: unknown, padrao = "Não foi possível salva
 
 // ---------- rotas do app de treinos ----------
 import type { Estado, Exercicio, FichaId, ItemId, Rascunho, Sessao } from "./dominio";
-import type { Analise, TipoIA } from "./saude";
+import type { Analise, DiaDiario, TipoIA } from "./saude";
 
 export const rotas = {
   estado: () => api.get<Estado>("/api/v1/estado").then((r) => r.data),
@@ -59,6 +59,9 @@ export const rotas = {
   ignorarGarmin: (id: string) => api.post(`/api/v1/garmin/${id}/ignorar`),
   sincronizarGarmin: () => api.post<{ novas: number }>("/api/v1/garmin/sincronizar", null, { timeout: 70000 }).then((r) => r.data),
   editarSessao: (s: Sessao) => api.put<Sessao>(`/api/v1/sessoes/${s.id}`, s).then((r) => r.data),
+  salvarDiario: (d: DiaDiario) => api.put(`/api/v1/diario/${d.data}`, { texto: d.texto, dores: d.dores, falta: d.falta }),
+  historicoIA: (tipo: TipoIA | null, antes: string | null) =>
+    api.get<Analise[]>("/api/v1/ia/historico", { params: { tipo: tipo || undefined, antes: antes || undefined, limite: 20 } }).then((r) => r.data),
   analisar: (tipo: TipoIA, chave: string, forcar = false, auto = false) =>
     api.post<Analise & { gasto_mes: number }>(`/api/v1/ia/${tipo}`, { chave, forcar, auto }, { timeout: 70000 }).then((r) => r.data),
   importar: (backup: unknown) => api.post<{ sessoes: number }>("/api/v1/backup/importar", backup).then((r) => r.data),

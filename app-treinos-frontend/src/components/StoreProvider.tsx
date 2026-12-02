@@ -2,7 +2,7 @@
 // (fichas e rascunhos esperam você parar de digitar para não mandar uma requisição por tecla).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { mensagemDeErro, rotas } from "../lib/api";
-import type { Estado, Sessao } from "../lib/dominio";
+import { isoToday, type Estado, type Sessao } from "../lib/dominio";
 import type { Analise } from "../lib/saude";
 import { StoreCtx, type Store } from "../lib/storeContext";
 
@@ -155,6 +155,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setS((s) => s && { ...s, sessoes: s.sessoes.map((x) => (x.id === salva.id ? salva : x)) });
         const temDados = salva.kind === "forca" ? (salva.exercicios || []).some((e) => e.series?.length && !e.pulado && !e.semNota) : !!(salva.cardio?.dist || salva.cardio?.dur_s);
         if (temDados && S.ia?.configurada) analisar("treino", salva.id, { forcar: true, auto: true });
+        return true;
+      } catch (e) {
+        falhou(e);
+        return false;
+      }
+    },
+    salvarDiario: async (d) => {
+      try {
+        await rotas.salvarDiario(d);
+        await recarregar();
+        // a análise de hoje passa a considerar o que você escreveu
+        const hoje = isoToday();
+        if (d.data === hoje && S.ia?.configurada) {
+          if (S.ia.analises.some((a) => a.tipo === "prontidao" && a.chave === hoje)) analisar("prontidao", hoje, { forcar: true, auto: true });
+          if (S.ia.analises.some((a) => a.tipo === "pos" && a.chave === hoje)) analisar("pos", hoje, { forcar: true, auto: true });
+        }
         return true;
       } catch (e) {
         falhou(e);

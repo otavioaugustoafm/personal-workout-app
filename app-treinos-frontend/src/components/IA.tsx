@@ -123,6 +123,7 @@ export function ProntidaoHoje() {
 
   if (!S.saude) return null;
   const p = dia?.prontidao;
+  const treinouHoje = S.sessoes.some((x) => x.data === hoje && x.item !== "OFF" && !x.rapido);
   const plano = S.padrao[dow(hoje)];
   const sincronizar = async () => { setSincronizando(true); await store.sincronizarGarmin(); setSincronizando(false); };
   return (
@@ -155,7 +156,11 @@ export function ProntidaoHoje() {
           </div>
         )}
       </div>
-      {p && <AnaliseIA tipo="prontidao" chave={hoje} titulo={`O que fazer hoje · ${fmtDateLong(hoje)}`} auto={!!dia?.sono} />}
+      {p && <AnaliseIA tipo="prontidao" chave={hoje} titulo={`Antes do treino · ${fmtDateLong(hoje)}`} auto={!!dia?.sono} />}
+      {treinouHoje && (
+        <AnaliseIA tipo="pos" chave={hoje} titulo="Depois do treino"
+          vazio="Treino de hoje registrado. Toque em Gerar análise para ver como foi contra o planejado e o que ajustar amanhã (Haiku 5.5, ~US$ 0,003)." />
+      )}
     </div>
   );
 }

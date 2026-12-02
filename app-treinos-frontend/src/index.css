@@ -385,3 +385,18 @@ table.data.parciais tr.desc td{opacity:.55}
 .barra-cel{width:30%;min-width:90px}
 .barra-cel span{display:block;height:6px;border-radius:99px;background:var(--chart)}
 .comofoi .seg{align-self:flex-start;width:auto}
+
+/* ---------- diário, motivo de falta, histórico de análises ---------- */
+.card.diario{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+.diario-cab{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;background:none;border:0;padding:0;text-align:left;cursor:pointer;width:100%}
+.diario-cab .sub{flex:1;min-width:180px}
+.diario-cab .seta{color:var(--muted)}
+.card.diario textarea{width:100%;resize:vertical;font-family:inherit}
+.motivo{display:flex;flex-direction:column;gap:8px;width:100%}
+.analises{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.ia-hist summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;cursor:pointer;list-style:none}
+.ia-hist summary::-webkit-details-marker{display:none}
+.ia-hist summary .sub{flex-basis:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ia-hist .tag{font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:600;color:var(--gold)}
+.ia-hist[open] summary{margin-bottom:10px}
+.ia-hist[open] summary .sub{display:none}

@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 from src import ia
 from src.dependencies import exigir_acesso
 
+Tipo = Literal["prontidao", "pos", "treino", "semana", "musculacao", "cardio", "sono"]
+
 router = APIRouter(prefix="/api/v1/ia", tags=["IA"], dependencies=[Depends(exigir_acesso)])
 
 
@@ -16,8 +18,14 @@ class PedidoAnalise(BaseModel):
     auto: bool = False     # pedida pelo app sozinho (para no teto automático)
 
 
+@router.get("/historico")
+def historico(tipo: Tipo | None = None, antes: str | None = None, limite: int = 20):
+    """Análises passadas, das mais novas para as mais antigas. `antes`: criado_em da última recebida (para paginar)."""
+    return ia.historico(tipo, antes, limite)
+
+
 @router.post("/{tipo}")
-def analisar(tipo: Literal["prontidao", "treino", "semana", "musculacao", "cardio", "sono"], pedido: PedidoAnalise):
+def analisar(tipo: Tipo, pedido: PedidoAnalise):
     if not ia.configurada():
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="IA não configurada: falta ANTHROPIC_API_KEY na Lambda da API.")
     try:

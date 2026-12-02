@@ -69,14 +69,14 @@ def test_analises(cliente, monkeypatch):
     monkeypatch.setattr(ia, "_chamar", falso)
     a = ia.analisar("prontidao", hoje.isoformat())
     assert a["modelo"] == "claude-haiku-5-5" and abs(a["custo_usd"] - (4000 * 0.10 + 500 * 0.50) / 1e6) < 1e-9
-    assert "Prontidão de hoje" in pedidos[0][2] and "Protejo o joelho" in pedidos[0][1]
+    assert "Hoje — Prontidão" in pedidos[0][2] and "Protejo o joelho" in pedidos[0][1]
     assert ia.analisar("prontidao", hoje.isoformat())["texto"] == "Texto da análise." and len(pedidos) == 1   # guardada
     cliente.post("/api/v1/sessoes", json={"id": "r1", "data": hoje.isoformat(), "item": "LG", "notas": "Parei cedo: estava passando mal.",
                                           "cardio": {"dist": 2.9, "dur_s": 1308}, "garmin": {"atividade": "9", "voltas": [
                                               {"dist_m": 1000, "seg": 450, "fc": 150}, {"dist_m": 1000, "seg": 470, "fc": 158}]}})
     ia.analisar("treino", "r1")
     assert 'nota do atleta: "Parei cedo' in pedidos[-1][2] and "parciais: 7:30/km FC 150 | 7:50/km FC 158" in pedidos[-1][2]
-    assert "As notas do atleta explicam" in pedidos[-1][1]
+    assert "Notas e diário" in pedidos[-1][1]
     t = ia.analisar("treino", "f1")
     assert t["modelo"] == "claude-haiku-5-5" and "aq 10×20, 30×12" in pedidos[-1][2]
     ia.analisar("treino", "f1", forcar=True)                                                                  # refazer soma o custo
@@ -100,3 +100,50 @@ def test_analises(cliente, monkeypatch):
     assert len(e["analises"]) == 6 and e["configurada"] is True
     assert cliente.put("/api/v1/configuracao", json={"contexto_ia": "Meta: meia maratona em abril."}).status_code == 204
     assert cliente.get("/api/v1/estado").json()["contexto_ia"] == "Meta: meia maratona em abril."
+
+
+def test_diario_fatos_e_pos(cliente, monkeypatch):
+    from src import fatos, ia, saude
+    hoje = dt.date.today()
+    d = lambda n: (hoje - dt.timedelta(days=n)).isoformat()  # noqa: E731
+    cliente.put("/api/v1/configuracao", json={"inicio": d(20)})
+    ex = lambda kg: [{"id": "lp", "nome": "Leg press", "variante": 0, "series": [{"t": "S", "kg": kg, "reps": 10}] * 3}]  # noqa: E731
+    cliente.post("/api/v1/sessoes", json={"id": "p1", "data": d(9), "item": "D", "exercicios": ex(200)})
+    cliente.post("/api/v1/sessoes", json={"id": "p2", "data": d(2), "item": "D", "exercicios": ex(240), "dores": {"joelho": "leve"}})
+    cliente.post("/api/v1/sessoes", json={"id": "c1", "data": d(1), "item": "RL", "cardio": {"dist": 8, "dur_s": 2880}})
+    assert cliente.put(f"/api/v1/diario/{hoje.isoformat()}", json={"texto": "Acordei com o quadril travado", "dores": {"quadril": "dor"}}).status_code == 204
+    assert cliente.put(f"/api/v1/diario/{d(3)}", json={"falta": {"motivo": "cansaco", "nota": "dormi 4h"}}).status_code == 204
+    assert cliente.put(f"/api/v1/diario/{d(4)}", json={"falta": {"motivo": "xx"}}).status_code == 422
+    e = cliente.get("/api/v1/estado").json()
+    assert {r["data"] for r in e["diario"]} == {hoje.isoformat(), d(3)}
+
+    carga = ia._carregar(hoje - dt.timedelta(days=60))
+    f = fatos.fatos_dores(carga, hoje)
+    assert "Joelho:" in f and "Leg press: carga 200→240 kg (+20%)" in f and "Quadril:" in f and "diário (doeu)" in f
+    assert "Cardio no dia seguinte à perna" in f
+    falt = fatos.faltas(carga, hoje - dt.timedelta(days=6), hoje - dt.timedelta(days=1))
+    assert any("motivo: cansaço" in x for x in falt)
+
+    saude.coletar(type("S", (), {"get_daily_sleep": lambda s, x: {}, "get_daily_hrv": lambda s, x: {},
+                                  "get_daily_summaries": lambda s, a, b: {"data": [{"calendarDate": hoje.isoformat(), "bodyBattery": {"maxValue": 70}}]}})(),
+                  hoje, hoje)
+    saude.recalcular_prontidao([hoje])
+    assert "quadril" in next(r for r in cliente.get("/api/v1/estado").json()["saude"] if r["data"] == hoje.isoformat())["prontidao"]["dor_recente"]
+
+    pedidos = []
+    monkeypatch.setattr(ia, "_chamar", lambda m, e, si, c: (pedidos.append((m, e, si, c)) or "Análise.", 1000, 100))
+    ia.analisar("prontidao", hoje.isoformat())
+    a = ia.analisar("pos", hoje.isoformat())
+    m, esforco, sistema, conteudo = pedidos[-1]
+    assert a["tipo"] == "pos" and m == "claude-haiku-5-5" and esforco == "high"
+    assert "Sua análise de antes do treino de hoje" in conteudo and "Acordei com o quadril travado" in conteudo
+    assert "NUNCA peça ao atleta" in sistema and "INVESTIGAR" in sistema
+    ia.analisar("treino", "p2")
+    assert "Mudanças contra a última vez" in pedidos[-1][3] and "200→240" in pedidos[-1][3]
+    ia.analisar("semana", (hoje - dt.timedelta(days=hoje.weekday())).isoformat())
+    assert "Faltas" in pedidos[-1][3] or hoje.weekday() < 4
+    h = cliente.get("/api/v1/ia/historico", params={"tipo": "pos"}).json()
+    assert [x["tipo"] for x in h] == ["pos"]
+    assert len(cliente.get("/api/v1/ia/historico", params={"limite": 2}).json()) == 2
+    assert cliente.put(f"/api/v1/diario/{hoje.isoformat()}", json={}).status_code == 204   # vazio apaga
+    assert hoje.isoformat() not in {r["data"] for r in cliente.get("/api/v1/estado").json()["diario"]}

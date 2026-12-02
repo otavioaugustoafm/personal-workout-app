@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from src import repositorio as repo
 from src.dependencies import exigir_acesso
-from src.modelos import (FICHAS, ITENS, ConfiguracaoPayload, Exercicio, FichaPayload, RascunhoPayload,
+from src.modelos import (FICHAS, ITENS, ConfiguracaoPayload, DiarioPayload, Exercicio, FichaPayload, RascunhoPayload,
                          SessaoPayload)
 
 router = APIRouter(prefix="/api/v1", tags=["Treinos"], dependencies=[Depends(exigir_acesso)])
@@ -37,6 +37,17 @@ def salvar_ficha(ficha_id: str, payload: FichaPayload):
 @router.post("/sessoes", status_code=status.HTTP_201_CREATED)
 def criar_sessao(payload: SessaoPayload):
     return repo.criar_sessao(payload.model_dump(mode="json"))
+
+
+@router.put("/diario/{dia}", status_code=status.HTTP_204_NO_CONTENT)
+def salvar_diario(dia: date, payload: DiarioPayload):
+    """Diário do dia. Dor forte no diário entra na prontidão dos próximos dias."""
+    from datetime import timedelta
+
+    from src import saude
+    repo.salvar_diario(dia, payload.texto, {k: v for k, v in payload.dores.items() if v in ("leve", "dor")},
+                       payload.falta.model_dump() if payload.falta else None)
+    saude.recalcular_prontidao([dia + timedelta(days=i) for i in range(4)])
 
 
 @router.put("/sessoes/{sessao_id}")

@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Estado, Exercicio, FichaId, ItemId, Rascunho, Sessao } from "./dominio";
-import type { Analise, TipoIA } from "./saude";
+import type { Analise, DiaDiario, TipoIA } from "./saude";
 
 export interface Store {
   S: Estado;
@@ -20,6 +20,8 @@ export interface Store {
   salvarContexto: (texto: string) => Promise<boolean>;
   /** Edita um treino do histórico; a análise da IA desse treino é refeita. */
   editarSessao: (s: Sessao) => Promise<boolean>;
+  /** Diário do dia (como está, dores, motivo de falta). A prontidão é recalculada. */
+  salvarDiario: (d: DiaDiario) => Promise<boolean>;
   aviso: (texto: string, erro?: boolean) => void;
 }
 

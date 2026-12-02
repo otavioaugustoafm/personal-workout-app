@@ -10,11 +10,12 @@ import { GraficoBarras, GraficoLinha, type Ponto } from "./Graficos";
 import { DetalheTreino } from "./Insights";
 import { AnaliseIA } from "./IA";
 import SonoHist from "./Sono";
+import AnalisesHist from "./AnalisesHist";
 import { marcasDo } from "../lib/insights";
 import { Halter, Pulso } from "./Icones";
 
-type Sub = "resumo" | "mes" | "musculacao" | "cardio" | "treinos" | "sono";
-const SUBS: [Sub, string][] = [["resumo", "Semana"], ["mes", "Mês"], ["musculacao", "Musculação"], ["cardio", "Cardio"], ["sono", "Sono"], ["treinos", "Treinos"]];
+type Sub = "resumo" | "mes" | "musculacao" | "cardio" | "treinos" | "sono" | "analises";
+const SUBS: [Sub, string][] = [["resumo", "Semana"], ["mes", "Mês"], ["musculacao", "Musculação"], ["cardio", "Cardio"], ["sono", "Sono"], ["treinos", "Treinos"], ["analises", "Análises"]];
 
 /** Vermelho se algo doeu, amarelo se só incomodou. */
 function corDor(s: Sessao): React.CSSProperties | undefined {
@@ -37,6 +38,7 @@ export default function Historico() {
       {sub === "musculacao" && <Musculacao />}
       {sub === "cardio" && <CardioHist />}
       {sub === "sono" && <SonoHist />}
+      {sub === "analises" && <AnalisesHist />}
       {sub === "treinos" && <Lista />}
     </>
   );

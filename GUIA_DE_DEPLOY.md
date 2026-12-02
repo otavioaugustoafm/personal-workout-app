@@ -415,3 +415,18 @@ A chave do Garmin continua só na `treino-sync`; a da Anthropic só na `treinos-
 
 No app: em **Histórico → Treinos → Abrir treino → Editar treino** dá para mudar séries, cargas, distância, tempo, FC, dores,
 sensação e notas. Ao salvar, a análise da IA desse treino é refeita (dentro do teto automático do mês).
+
+## Atualização: análises melhores, diário, motivo de falta e histórico das análises
+
+1. No Neon, rode `migrations/006_diario.sql` (tabela nova `diario` e o tipo novo de análise "depois do treino").
+2. Suba o `lambda.zip` novo na **`treinos-api`** (a `treino-sync` não mudou).
+3. Publique o `app-treinos.zip` no GitHub.
+
+O que mudou:
+- **Hoje → Como você está hoje?**: texto livre e dores do dia. Vai para todas as análises; dor forte reduz a prontidão.
+- **Motivo de falta**: ao tocar "Não treinei" (ou num dia sem registro → "Anotar por que não treinei").
+- **Depois do treino**: com treino registrado hoje, aparece o cartão para gerar a análise pós-treino (Haiku, ~US$ 0,003).
+- **Histórico → Análises**: todas as análises passadas, filtráveis por tipo.
+- A IA agora recebe cruzamentos calculados pelo app (o que mudou nos treinos antes de cada dor, quilometragem, cardio colado
+  na perna), o diário, os motivos de falta e a análise anterior do mesmo tipo, para não se repetir e conferir se você seguiu.
+- Para testar o Sonnet nas análises do dia: `IA_MODELO_RAPIDO` = `claude-sonnet-5-5` na `treinos-api` (~+US$ 1–2/mês).

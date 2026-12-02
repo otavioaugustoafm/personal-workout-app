@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 import requests
 from psycopg.rows import dict_row
 
+from src import fatos
 from src.database import get_db_connection
 
 BRASILIA = timezone(timedelta(hours=-3))
@@ -33,32 +34,43 @@ PRECOS = {
 
 TIPOS = {
     # tipo: (modelo, esforço, o que pedir). Os modelos 5.5 sempre "pensam" antes de responder e esse raciocínio
-    # conta como saída: o esforço controla quanto ele pensa (e o custo). max_tokens fica folgado (só se paga o usado).
-    "prontidao": (MODELO_RAPIDO, "medium", """Analise a PRONTIDÃO DE HOJE ({chave}).
-Comece com uma frase que diga como ele está e por quê, citando os números que mais pesaram (compare com a média e a faixa dele).
-Depois, em 2 a 4 tópicos, diga exatamente o que fazer com o treino planejado de hoje: manter, aliviar ou trocar; para musculação,
-cargas e séries concretas a partir do último treino dessa ficha (quais exercícios subir, manter ou reduzir); para cardio, zona ou
-limite de FC, ritmo e distância. Se algo pede atenção (dor recente, sono ruim seguido, carga subindo rápido), um tópico só para isso.
-Até 140 palavras."""),
+    # conta como saída: o esforço controla quanto ele pensa (e o custo). As análises do dia usam o Haiku com esforço
+    # alto: é barato, e os cruzamentos pesados já vêm calculados pelo app (bloco "Fatos").
+    "prontidao": (MODELO_RAPIDO, "high", """Análise de ANTES DO TREINO de hoje ({chave}).
+Comece com uma frase: como ele está e o fator que mais pesa, com número e comparação com a média/faixa dele. Se o padrão é o
+mesmo de ontem (veja "Sua análise anterior"), diga há quantos dias dura numa frase curta e passe ao que muda hoje.
+Depois, 2 a 4 tópicos sobre O TREINO DE HOJE, concretos: para musculação, quais exercícios subir, manter ou reduzir e com que carga,
+a partir do último treino dessa ficha; para cardio, zona ou teto de FC, ritmo e distância. Se há dor (treinos ou diário), um
+tópico com o ajuste específico, apoiado nos "Fatos sobre dores" (qual exercício ou volume mexer e por quê).
+Até 150 palavras."""),
+    "pos": (MODELO_RAPIDO, "high", """Análise de DEPOIS DO TREINO do dia {chave}.
+Compare o que foi feito com o planejado e com a recomendação da manhã (se houver). Em 2 a 3 tópicos, o que o treino mostrou, com
+números: progressão ou queda contra a última vez (bloco "Mudanças"), pace, FC e parciais, dores e notas, e o que explica isso
+(sono, carga recente, diário). Termine com o ajuste concreto para o treino planejado de amanhã. Recuperação só se os dados pedirem
+algo específico. Até 170 palavras."""),
     "treino": (MODELO_TREINO, "medium", """Analise o TREINO {chave} (o primeiro da lista "Treino analisado").
 Compare com as vezes anteriores da mesma ficha ou modalidade, com números: o que progrediu, o que caiu ou travou.
-Relacione com o sono, o HRV e a Body Battery da noite anterior e com dores, quando houver relação clara.
+Relacione com o sono, o HRV e a Body Battery da noite anterior, com o diário e com dores (use os "Fatos sobre dores").
+Se há uma análise anterior desta ficha, diga se as sugestões dela foram seguidas e o resultado.
 Termine com 2 a 3 sugestões concretas para a próxima vez dessa ficha/modalidade (exercício, carga, reps; ou ritmo, FC, distância).
 Até 200 palavras."""),
     "semana": (MODELO, "medium", """Faça a REVISÃO DA SEMANA que começa em {chave}.
-Cubra: o que foi feito contra a semana padrão; carga de musculação e quilometragem contra as semanas anteriores; sono, HRV,
-Body Battery e FC de repouso e a tendência; dores; e os padrões que aparecem ao cruzar esses dados (ex.: rendimento depois de
-noites ruins). Termine com um plano de ajustes concreto para a próxima semana. Até 320 palavras."""),
+Cubra: o que foi feito contra a semana padrão (faltas com o motivo registrado; sem motivo, só o efeito na semana); carga de
+musculação e quilometragem contra as semanas anteriores; sono, HRV, Body Battery e FC de repouso e a tendência; dores, com a causa
+provável a partir dos "Fatos sobre dores"; e os padrões que aparecem ao cruzar esses dados. Se há revisão da semana anterior,
+diga o que dela foi seguido e o efeito. Termine com um plano de ajustes concreto para a próxima semana. Até 320 palavras."""),
     "musculacao": (MODELO, "low", """Analise a MUSCULAÇÃO das últimas 8 semanas.
 Por exercício, quem está progredindo, estagnado ou caindo (com cargas e datas). Aponte desequilíbrios entre as fichas,
-exercícios pulados com frequência e relação com dores. Termine com as 3 prioridades para as próximas 2 semanas, com cargas-alvo.
-Até 280 palavras."""),
+exercícios pulados com frequência e a relação com dores (use os "Fatos sobre dores"). Termine com as 3 prioridades para as
+próximas 2 semanas, com cargas-alvo. Até 280 palavras."""),
     "cardio": (MODELO, "low", """Analise o CARDIO das últimas 12 semanas (corrida, bike, natação).
 Volume semanal e progressão (alerta se subir rápido demais), ritmo e eficiência (velocidade por batimento), evolução do longão,
-joelho, e a relação com sono e recuperação. Termine com o que ajustar nas próximas 2 semanas. Até 280 palavras."""),
+joelho (use os "Fatos sobre dores"), e a relação com sono e recuperação. Termine com o que ajustar nas próximas 2 semanas.
+Até 280 palavras."""),
     "sono": (MODELO, "low", """Analise SONO E RECUPERAÇÃO das últimas 8 semanas.
 Padrões de duração, fases, nota, HRV, Body Battery e FC de repouso; como os treinos afetam a noite seguinte (ex.: depois de perna
-ou de longão) e como as noites afetam o rendimento no dia seguinte. Termine com 3 recomendações práticas. Até 280 palavras."""),
+ou de longão) e como as noites afetam o rendimento no dia seguinte; o que o diário diz. Termine com 3 recomendações práticas.
+Até 280 palavras."""),
 }
 
 SISTEMA = """Você é o treinador pessoal de um atleta amador, analisando os dados dele de um app de treinos e do relógio Garmin.
@@ -69,9 +81,18 @@ Regras:
 - Nada genérico ou óbvio ("hidrate-se", "durma bem", "ouça seu corpo"): só diga algo se os dados mostram.
 - Se os dados forem poucos para concluir algo, diga isso numa frase em vez de inventar.
 - Respeite as regras e objetivos do atleta abaixo (ex.: proteger o joelho). Não sugira nada que as contradiga.
-- As notas do atleta explicam o contexto do treino (ex.: por que parou antes, calor, mal-estar, falta de tempo). Leve-as em conta:
-  não trate como queda de condicionamento o que a nota explica, e diga o que fazer a partir disso.
-- Dor que "doeu" é sinal de alerta; "incomodou" é algo a observar. Não faça diagnóstico médico; se uma dor se repete, sugira avaliação.
+- Notas e diário: o que o atleta escreveu (nota do treino, "como estava" no diário, motivo de falta) é informação de primeira
+  linha. Não trate como queda de condicionamento o que isso explica, e diga o que fazer a partir disso.
+- Dores: seu trabalho é INVESTIGAR, não alertar. Use os "Fatos sobre dores" (o que mudou nos treinos que carregam a região antes
+  da queixa: carga, séries, quilometragem, cardio colado na perna, treinos sem queixa) para apontar a causa mais provável e o ajuste
+  concreto (qual exercício ou carga reduzir, trocar ou manter, por quanto tempo). NÃO escreva "se continuar, procure um médico" nem
+  variações; só sugira avaliação profissional se houver "doeu" 2 ou mais vezes, ou queixa da mesma região em 3 ou mais dias, nos
+  últimos 14 dias, e nesse caso numa frase curta no fim.
+- Faltas e registros ausentes: NUNCA peça ao atleta para explicar ou registrar o motivo. Se houver motivo registrado, use; se não
+  houver, considere só o efeito (menos carga, descanso) e siga em frente.
+- Não se repita: se há análise anterior no contexto, não reescreva o mesmo diagnóstico. Padrão que persiste vira uma frase ("é o
+  4º dia seguido com HRV abaixo da faixa"); gaste o espaço com o que é novo ou acionável, e confira se a recomendação anterior foi
+  seguida e o que aconteceu.
 - Formato: parágrafos curtos e tópicos com "- ". Pode usar **negrito** em poucas palavras. Sem títulos, sem tabelas, sem emojis.
 
 Como ler os dados:
@@ -79,6 +100,7 @@ Como ler os dados:
 - A carga é o número que ele anota (por halter ou total, sempre do mesmo jeito para cada exercício).
 - Prontidão: nota 0–100 calculada pelo app (sono, HRV contra a faixa dele, Body Battery, FC de repouso contra a média, carga dos últimos
   7 dias contra a média de 4 semanas). "efeito" = efeito aeróbico do treino na escala do Garmin (0–5).
+- "Mudanças" e "Fatos" foram calculados pelo app a partir dos registros: confie neles.
 
 Sobre o atleta:
 {contexto}"""
@@ -203,13 +225,48 @@ def linha_sessao(s: dict, detalhe: bool = True) -> str:
 
 def _carregar(desde: date) -> dict:
     with get_db_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        cur.execute("SELECT semana_padrao, contexto_ia FROM configuracao WHERE id = 1")
+        cur.execute("SELECT semana_padrao, contexto_ia, inicio FROM configuracao WHERE id = 1")
         cfg = cur.fetchone() or {}
         cur.execute("SELECT * FROM sessoes WHERE data >= %s ORDER BY data, criado_em", (desde,))
         sessoes = [{**r, "data": r["data"].isoformat()} for r in cur.fetchall()]
         cur.execute("SELECT data, sono, hrv, resumo, prontidao FROM saude_diaria WHERE data >= %s ORDER BY data", (desde,))
         saude = [{**r, "data": r["data"].isoformat()} for r in cur.fetchall()]
-    return {"padrao": cfg.get("semana_padrao") or [], "contexto": cfg.get("contexto_ia") or "", "sessoes": sessoes, "saude": saude}
+        cur.execute("SELECT data, texto, dores, falta FROM diario WHERE data >= %s ORDER BY data", (desde,))
+        diario = [{**r, "data": r["data"].isoformat()} for r in cur.fetchall()]
+    return {"padrao": cfg.get("semana_padrao") or [], "contexto": cfg.get("contexto_ia") or "", "sessoes": sessoes, "saude": saude,
+            "diario": diario, "inicio": cfg["inicio"].isoformat() if cfg.get("inicio") else None}
+
+
+def _analise(tipo: str, chave: str) -> str:
+    with get_db_connection() as conn:
+        r = conn.execute("SELECT texto, criado_em FROM analises_ia WHERE tipo = %s AND chave = %s", (tipo, chave)).fetchone()
+    return r[0].strip() if r and r[0] else ""
+
+
+def _bloco_anterior(titulo: str, texto: str) -> str:
+    return f"{titulo} (não repita; confira se foi seguida):\n{texto[:1500]}" if texto else ""
+
+
+def _diario(d: dict, de: str, ate: str) -> str:
+    linhas = [x for x in (fatos.linha_diario(r) for r in d["diario"] if de <= r["data"] <= ate) if x]
+    return "Diário do atleta:\n" + "\n".join(linhas) if linhas else ""
+
+
+def _dores(d: dict, ate: date) -> str:
+    f = fatos.fatos_dores(d, ate)
+    return "Fatos sobre dores (calculados pelo app):\n" + f if f else "Fatos sobre dores: nenhuma queixa nos últimos 14 dias."
+
+
+def _faltas(d: dict, de: date, ate: date) -> str:
+    f = fatos.faltas(d, de, ate)
+    return "Faltas (dias planejados sem treino):\n" + "\n".join(f) if f else ""
+
+
+def _prontidao_txt(r: dict | None) -> str:
+    p = (r or {}).get("prontidao")
+    if not p:
+        return ""
+    return f"Prontidão: {p['nota']} ({p['faixa']}). " + "; ".join(f"{v['nome']} {v['nota']} ({v['txt']})" for v in p["partes"].values())
 
 
 def _padrao(d: dict) -> str:
@@ -228,14 +285,36 @@ def montar_contexto(tipo: str, chave: str, hoje: date) -> str:
             partes.append(f"Planejado: hoje {NOMES_ITEM.get(plan[0])}, amanhã {NOMES_ITEM.get(plan[1])}, depois {NOMES_ITEM.get(plan[2])}.")
         hj = next((r for r in d["saude"] if r["data"] == chave), None)
         if hj and hj.get("prontidao"):
-            p = hj["prontidao"]
-            partes.append(f"Prontidão de hoje: {p['nota']} ({p['faixa']}). " + "; ".join(f"{v['nome']} {v['nota']} ({v['txt']})" for v in p["partes"].values()))
+            partes.append("Hoje — " + _prontidao_txt(hj))
+        ontem = (dia - timedelta(days=1)).isoformat()
+        partes += [_diario(d, (dia - timedelta(days=7)).isoformat(), chave), _dores(d, dia), _faltas(d, dia - timedelta(days=7), dia - timedelta(days=1)),
+                   _bloco_anterior("Sua análise anterior (antes do treino de ontem)", _analise("prontidao", ontem)),
+                   _bloco_anterior("Sua análise de depois do treino de ontem", _analise("pos", ontem))]
         partes.append("Recuperação (14 dias):\n" + "\n".join(linha_saude(r) for r in d["saude"] if r["data"] >= (dia - timedelta(days=14)).isoformat()))
         partes.append("Treinos (14 dias):\n" + "\n".join(linha_sessao(s) for s in d["sessoes"] if s["data"] >= (dia - timedelta(days=14)).isoformat()))
         if plan and plan[0] in ("A", "B", "C", "D", "RQ", "RL", "LG", "BK", "BI"):
             ult = [s for s in d["sessoes"] if s["item"] == plan[0] and s["data"] < (dia - timedelta(days=14)).isoformat()][-2:]
             if ult:
                 partes.append(f"Vezes anteriores de {NOMES_ITEM[plan[0]]}:\n" + "\n".join(linha_sessao(s) for s in ult))
+    elif tipo == "pos":
+        dia = date.fromisoformat(chave)
+        d = _carregar(dia - timedelta(days=60))
+        partes.append(_padrao(d))
+        if d["padrao"]:
+            partes.append(f"Planejado: hoje {NOMES_ITEM.get(d['padrao'][dia.weekday()])}, amanhã {NOMES_ITEM.get(d['padrao'][(dia + timedelta(days=1)).weekday()])}.")
+        hoje_s = [s for s in d["sessoes"] if s["data"] == chave]
+        partes.append("Treinos de hoje:\n" + ("\n".join(linha_sessao(s) for s in hoje_s) or "nenhum registrado"))
+        mud = [f"{NOMES_ITEM.get(s['item'])}: {m}" for s in hoje_s for m in fatos.mudancas(s, d["sessoes"])]
+        if mud:
+            partes.append("Mudanças contra a última vez (calculadas pelo app):\n" + "\n".join(mud))
+        hj = next((r for r in d["saude"] if r["data"] == chave), None)
+        if hj:
+            partes.append("Hoje de manhã — " + (_prontidao_txt(hj) or linha_saude(hj)))
+        partes += [_diario(d, (dia - timedelta(days=3)).isoformat(), chave), _dores(d, dia),
+                   _bloco_anterior("Sua análise de antes do treino de hoje", _analise("prontidao", chave))]
+        partes.append("Recuperação (7 dias):\n" + "\n".join(linha_saude(r) for r in d["saude"] if r["data"] >= (dia - timedelta(days=7)).isoformat()))
+        partes.append("Treinos dos 7 dias anteriores (resumo):\n" + "\n".join(linha_sessao(s, False) for s in d["sessoes"]
+                                                                              if (dia - timedelta(days=7)).isoformat() <= s["data"] < chave))
     elif tipo == "treino":
         d = _carregar(hoje - timedelta(days=120))
         s = next((x for x in d["sessoes"] if x["id"] == chave), None)
@@ -247,6 +326,12 @@ def montar_contexto(tipo: str, chave: str, hoje: date) -> str:
         partes.append("Vezes anteriores do mesmo treino:\n" + ("\n".join(linha_sessao(x) for x in ant) or "nenhuma"))
         partes.append("Recuperação nos dias em volta:\n" + "\n".join(linha_saude(r) for r in d["saude"] if (dia - timedelta(days=3)).isoformat() <= r["data"] <= (dia + timedelta(days=1)).isoformat()))
         partes.append("Outros treinos da semana anterior:\n" + "\n".join(linha_sessao(x, False) for x in d["sessoes"] if (dia - timedelta(days=7)).isoformat() <= x["data"] <= s["data"] and x["id"] != s["id"]))
+        mud = fatos.mudancas(s, d["sessoes"])
+        if mud:
+            partes.append("Mudanças contra a última vez (calculadas pelo app):\n" + "\n".join(mud))
+        partes += [_diario(d, (dia - timedelta(days=3)).isoformat(), s["data"]), _dores(d, dia)]
+        if ant:
+            partes.append(_bloco_anterior(f"Sua análise da vez anterior desta ficha ({ant[-1]['data']})", _analise("treino", ant[-1]["id"])))
     elif tipo == "semana":
         ini = date.fromisoformat(chave)
         d = _carregar(ini - timedelta(days=28))
@@ -255,23 +340,29 @@ def montar_contexto(tipo: str, chave: str, hoje: date) -> str:
         partes.append("Treinos da semana:\n" + ("\n".join(linha_sessao(s) for s in d["sessoes"] if chave <= s["data"] <= fim) or "nenhum"))
         partes.append("3 semanas anteriores (resumo):\n" + "\n".join(linha_sessao(s, False) for s in d["sessoes"] if s["data"] < chave))
         partes.append("Recuperação (4 semanas + esta):\n" + "\n".join(linha_saude(r) for r in d["saude"] if r["data"] <= fim))
+        fim_d = min(ini + timedelta(days=6), hoje)
+        partes += [_faltas(d, ini, fim_d), _diario(d, chave, fim), _dores(d, fim_d),
+                   _bloco_anterior("Sua revisão da semana anterior", _analise("semana", (ini - timedelta(days=7)).isoformat()))]
     elif tipo == "musculacao":
         d = _carregar(hoje - timedelta(days=56))
         partes.append("Treinos de musculação (8 semanas):\n" + "\n".join(linha_sessao(s) for s in d["sessoes"] if s["tipo"] == "forca"))
         partes.append("Recuperação, só a prontidão por dia:\n" + ", ".join(f"{r['data'][5:]} {r['prontidao']['nota']}" for r in d["saude"] if r.get("prontidao")))
+        partes += [_dores(d, hoje), _diario(d, (hoje - timedelta(days=28)).isoformat(), hoje.isoformat())]
     elif tipo == "cardio":
         d = _carregar(hoje - timedelta(days=84))
         partes.append(_padrao(d))
         partes.append("Treinos de cardio (12 semanas):\n" + "\n".join(linha_sessao(s) for s in d["sessoes"] if s["tipo"] == "cardio"))
         partes.append("Dias de perna (para a regra do joelho): " + ", ".join(s["data"] for s in d["sessoes"] if s["item"] == "D"))
         partes.append("Recuperação (8 semanas):\n" + "\n".join(linha_saude(r) for r in d["saude"] if r["data"] >= (hoje - timedelta(days=56)).isoformat()))
+        partes += [_dores(d, hoje), _diario(d, (hoje - timedelta(days=28)).isoformat(), hoje.isoformat())]
     elif tipo == "sono":
         d = _carregar(hoje - timedelta(days=56))
         partes.append("Recuperação (8 semanas):\n" + "\n".join(linha_saude(r) for r in d["saude"]))
         partes.append("Treinos (8 semanas, resumo):\n" + "\n".join(linha_sessao(s, False) for s in d["sessoes"]))
+        partes.append(_diario(d, (hoje - timedelta(days=56)).isoformat(), hoje.isoformat()))
     else:
         raise ValueError("Tipo de análise desconhecido.")
-    return "\n\n".join(partes), d["contexto"]
+    return "\n\n".join(p for p in partes if p), d["contexto"]
 
 
 # ---------------------------------------------------------------- gasto e chamada
@@ -358,6 +449,19 @@ def analise_para_api(r: dict) -> dict:
 
 def ler_ia() -> dict:
     with get_db_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        cur.execute("SELECT * FROM analises_ia WHERE criado_em >= now() - interval '120 days' ORDER BY criado_em")
+        cur.execute("SELECT * FROM analises_ia WHERE criado_em >= now() - interval '45 days' ORDER BY criado_em")
         analises = [analise_para_api(r) for r in cur.fetchall()]
     return {"analises": analises, "gasto_mes": round(gasto_do_mes(), 4), "limite_auto": LIMITE_AUTO, "limite": LIMITE, "configurada": configurada()}
+
+
+def historico(tipo: str | None, antes: str | None, limite: int = 20) -> list[dict]:
+    """Análises passadas, das mais novas para as mais antigas (paginado por data de criação)."""
+    sql, args = "SELECT * FROM analises_ia WHERE texto <> ''", []
+    if tipo:
+        sql += " AND tipo = %s"; args.append(tipo)
+    if antes:
+        sql += " AND criado_em < %s"; args.append(antes)
+    sql += " ORDER BY criado_em DESC LIMIT %s"; args.append(max(1, min(limite, 50)))
+    with get_db_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(sql, args)
+        return [analise_para_api(r) for r in cur.fetchall()]

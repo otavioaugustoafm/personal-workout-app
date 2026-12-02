@@ -41,7 +41,11 @@ def ler_estado() -> dict:
         rascunhos = {r["item"]: r["dados"] for r in cur.fetchall()}
         garmin = ler_garmin(cur)
     from src import ia, saude
+    with get_db_connection() as conn2, conn2.cursor(row_factory=dict_row) as c2:
+        c2.execute("SELECT data, texto, dores, falta FROM diario WHERE data >= current_date - 60 ORDER BY data")
+        cur_diario = [{**r, "data": r["data"].isoformat()} for r in c2.fetchall()]
     return {
+        "diario": cur_diario,
         "garmin": garmin, "saude": saude.ler_saude(), "ia": ia.ler_ia(), "contexto_ia": cfg.get("contexto_ia") or "",
         "padrao": cfg["semana_padrao"], "inicio": cfg["inicio"].isoformat(), "respondidos": cfg["respondidos"] or {},
         "fichas": fichas, "sessoes": sessoes, "rascunhos": rascunhos,
@@ -183,3 +187,15 @@ def substituir_tudo(padrao, inicio, respondidos, fichas: dict, sessoes: list, ra
             conn.execute("DELETE FROM rascunhos")
             for item, dados in rascunhos.items():
                 conn.execute("INSERT INTO rascunhos (item, dados) VALUES (%s, %s)", (item, Jsonb(dados)))
+
+
+def salvar_diario(dia, texto: str, dores: dict, falta: dict | None) -> None:
+    with get_db_connection() as conn:
+        if not texto.strip() and not dores and not falta:
+            conn.execute("DELETE FROM diario WHERE data = %s", (dia,))
+            return
+        conn.execute(
+            """INSERT INTO diario (data, texto, dores, falta) VALUES (%s, %s, %s, %s)
+               ON CONFLICT (data) DO UPDATE SET texto = EXCLUDED.texto, dores = EXCLUDED.dores, falta = EXCLUDED.falta, atualizado_em = now()""",
+            (dia, texto.strip(), Jsonb(dores), Jsonb(falta) if falta else None),
+        )

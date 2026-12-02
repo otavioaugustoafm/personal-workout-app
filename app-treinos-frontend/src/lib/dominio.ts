@@ -1,6 +1,6 @@
 // Tipos, catálogo de treinos e utilidades de data/formatação.
 import type { EstadoGarmin } from "./garmin";
-import type { DiaSaude, EstadoIA } from "./saude";
+import type { DiaDiario, DiaSaude, EstadoIA } from "./saude";
 
 export type ItemId = "A" | "B" | "C" | "D" | "RQ" | "RL" | "LG" | "BK" | "BI" | "BR" | "NT" | "OFF";
 export type FichaId = "A" | "B" | "C" | "D";
@@ -86,6 +86,7 @@ export interface Estado {
   rascunhos: Partial<Record<ItemId, Rascunho>>;
   garmin?: EstadoGarmin;
   saude?: DiaSaude[];
+  diario?: DiaDiario[];
   ia?: EstadoIA;
   contexto_ia?: string;
 }

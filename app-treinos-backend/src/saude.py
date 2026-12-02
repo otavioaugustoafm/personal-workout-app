@@ -132,7 +132,7 @@ def carga_sessao(s: dict) -> float:
     return dur * fator
 
 
-def calcular_prontidao(dia: date, saude: dict[str, dict], sessoes: list[dict]) -> dict | None:
+def calcular_prontidao(dia: date, saude: dict[str, dict], sessoes: list[dict], diario: list[dict] | None = None) -> dict | None:
     """Nota 0-100 do dia e o que pesou. `saude`: data ISO -> linha de saude_diaria; `sessoes`: data, tipo, cardio, garmin, dores."""
     hoje = saude.get(dia.isoformat()) or {}
     ant = [saude[k] for k in sorted(saude) if (dia - timedelta(days=28)).isoformat() <= k < dia.isoformat()]
@@ -180,6 +180,9 @@ def calcular_prontidao(dia: date, saude: dict[str, dict], sessoes: list[dict]) -
     nota = sum(p["nota"] * PESOS[k] for k, p in partes.items()) / total
     doeu = [k for s in sessoes if (dia - timedelta(days=3)).isoformat() <= s["data"] < dia.isoformat()
             for k, v in (s.get("dores") or {}).items() if v == "dor"]
+    # no diário, conta também a dor de hoje (você escreve de manhã como está)
+    doeu += [k for r in diario or [] if (dia - timedelta(days=3)).isoformat() <= r["data"] <= dia.isoformat()
+             for k, v in (r.get("dores") or {}).items() if v == "dor"]
     if doeu:
         nota -= 10
     nota = _clip(nota)
@@ -202,10 +205,12 @@ def recalcular_prontidao(dias: list[date]) -> None:
         saude = {r["data"].isoformat(): r for r in cur.fetchall()}
         cur.execute("SELECT data, tipo, cardio, garmin, dores FROM sessoes WHERE data >= %s", (de,))
         sessoes = [{**r, "data": r["data"].isoformat()} for r in cur.fetchall()]
+        cur.execute("SELECT data, dores FROM diario WHERE data >= %s", (de,))
+        diario = [{**r, "data": r["data"].isoformat()} for r in cur.fetchall()]
         for d in dias:
             if d.isoformat() not in saude:
                 continue
-            p = calcular_prontidao(d, saude, sessoes)
+            p = calcular_prontidao(d, saude, sessoes, diario)
             cur.execute("UPDATE saude_diaria SET prontidao = %s WHERE data = %s", (Jsonb(p), d))
 
 

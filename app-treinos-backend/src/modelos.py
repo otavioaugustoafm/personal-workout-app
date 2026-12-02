@@ -81,3 +81,18 @@ class SessaoPayload(BaseModel):
 
 class RascunhoPayload(BaseModel):
     dados: dict[str, Any]
+
+
+MotivoFalta = Literal["cansaco", "dor", "doenca", "tempo", "viagem", "descanso", "outro"]
+
+
+class FaltaPayload(BaseModel):
+    motivo: MotivoFalta
+    nota: str = Field("", max_length=1000)
+
+
+class DiarioPayload(BaseModel):
+    """Como você está no dia (texto livre), dores fora do treino e, se não treinou, o motivo."""
+    texto: str = Field("", max_length=2000)
+    dores: dict[str, NivelDor] = Field(default_factory=dict)
+    falta: FaltaPayload | None = None
