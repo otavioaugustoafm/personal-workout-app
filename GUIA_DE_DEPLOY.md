@@ -430,3 +430,12 @@ O que mudou:
 - A IA agora recebe cruzamentos calculados pelo app (o que mudou nos treinos antes de cada dor, quilometragem, cardio colado
   na perna), o diário, os motivos de falta e a análise anterior do mesmo tipo, para não se repetir e conferir se você seguiu.
 - Para testar o Sonnet nas análises do dia: `IA_MODELO_RAPIDO` = `claude-sonnet-5-5` na `treinos-api` (~+US$ 1–2/mês).
+
+## Correção: erro 500 do Garmin ao pegar o token
+
+A Lambda pedia um token novo ao Garmin quase toda hora (o `/tmp` some quando ela esfria) e o Garmin passou a recusar com
+HTTP 500. Agora o token fica guardado no banco e é reaproveitado por ~24 h; se o Garmin falhar, a Lambda tenta 3 vezes.
+
+1. No Neon, rode `migrations/007_token_garmin.sql`.
+2. Suba o `lambda.zip` novo na **`treino-sync`** e na **`treinos-api`**.
+3. Na `treino-sync`, rode o teste `primeira-carga` (`{"dias": 30}`) para recuperar os dias sem sincronizar.

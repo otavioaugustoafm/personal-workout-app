@@ -145,12 +145,62 @@ def resumo_da_lista(a: dict) -> dict:
 
 # ---------------------------------------------------------------- sincronização
 
+def _status_http(e: Exception) -> int | None:
+    return getattr(e, "status_code", None)
+
+
+def _token(chave: str) -> str:
+    """Token de acesso do Garmin, reaproveitado pelo banco enquanto vale.
+
+    O /tmp da Lambda some quando ela esfria; sem guardar no banco, quase toda execução pedia um token novo
+    (umas 24 por dia) e o Garmin passou a recusar com erro 500. Agora é um pedido por dia, com até 3 tentativas.
+    """
+    import time
+
+    from garmin_personal_api import PersonalApiAuthenticator
+
+    with get_db_connection() as conn:
+        r = conn.execute("SELECT token FROM garmin_estado WHERE id = 1 AND token IS NOT NULL "
+                         "AND token_expira > now() + interval '30 minutes'").fetchone()
+    if r:
+        return r[0]
+    ultimo: Exception | None = None
+    for espera in (0, 5, 20):
+        time.sleep(espera)
+        try:
+            with PersonalApiAuthenticator(bearer_token_cache_file="/tmp/garmin-token.json") as auth:
+                t = auth.obtain_token(chave)
+            break
+        except Exception as e:  # noqa: BLE001
+            ultimo = e
+            st = _status_http(e)
+            if st is not None and st < 500:   # 4xx: chave errada ou revogada; não adianta repetir
+                raise
+    else:
+        raise ultimo  # type: ignore[misc]
+    with get_db_connection() as conn:
+        conn.execute("UPDATE garmin_estado SET token = %s, token_expira = to_timestamp(%s) WHERE id = 1", (t.access_token, t.expires_at))
+    return t.access_token
+
+
 def _cliente(chave: str):
-    from garmin_personal_api import GarminPersonalApiClient, PersonalApiAuthenticator
-    # Na Lambda só /tmp aceita escrita; o cliente guarda ali o token (vale 24 h e é reaproveitado entre execuções)
-    with PersonalApiAuthenticator(bearer_token_cache_file="/tmp/garmin-token.json") as auth:
-        token = auth.obtain_token(chave)
-    return GarminPersonalApiClient(token.access_token)
+    from garmin_personal_api import GarminPersonalApiClient
+    return GarminPersonalApiClient(_token(chave))
+
+
+def _esquecer_token() -> None:
+    with get_db_connection() as conn:
+        conn.execute("UPDATE garmin_estado SET token = NULL, token_expira = NULL WHERE id = 1")
+
+
+def mensagem_de_erro(e: Exception) -> str:
+    """O que o app mostra quando a sincronização falha."""
+    st = _status_http(e)
+    if st is not None and st >= 500:
+        return f"O Garmin respondeu com erro interno (HTTP {st}). Costuma ser instabilidade do lado deles; nova tentativa na próxima hora."
+    if st in (401, 403):
+        return f"O Garmin recusou o acesso (HTTP {st}). Confira se a chave pessoal ainda está ativa no Garmin Connect."
+    return f"{type(e).__name__}: {e}"
 
 
 def sincronizar(dias: int = 3, cliente=None) -> dict:
@@ -258,7 +308,9 @@ def handler(event, context):
         resultado = sincronizar(dias)
     except Exception as e:  # noqa: BLE001
         # a mensagem do erro vai para o app; a chave nunca aparece nela
-        _registrar(f"{type(e).__name__}: {e}".replace(os.getenv("GARMIN_PERSONAL_API_KEY", "") or "\0", "***"))
+        if _status_http(e) in (401, 403):
+            _esquecer_token()   # o token guardado pode ter sido invalidado; na próxima, pede outro
+        _registrar(mensagem_de_erro(e).replace(os.getenv("GARMIN_PERSONAL_API_KEY", "") or "\0", "***"))
         raise
     _registrar(None)
     return resultado

@@ -157,3 +157,56 @@ def test_parciais_e_edicao(cliente):
     assert cliente.put("/api/v1/sessoes/outra", json=s).status_code == 400
     s2 = {**s, "id": "nao-existe"}
     assert cliente.put("/api/v1/sessoes/nao-existe", json=s2).status_code == 404
+
+
+def test_token_guardado_e_tentativas(cliente, monkeypatch):
+    import time as _time
+
+    import garmin_personal_api
+
+    from src import garmin
+
+    class Erro(Exception):
+        def __init__(self, st):
+            super().__init__(f"HTTP {st}")
+            self.status_code = st
+
+    chamadas = []
+
+    class Auth:
+        def __init__(self, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def obtain_token(self, chave):
+            chamadas.append(chave)
+            if len(chamadas) <= 2:
+                raise Erro(500)
+            return type("T", (), {"access_token": "tok-1", "expires_at": _time.time() + 86400})()
+
+    monkeypatch.setattr(garmin_personal_api, "PersonalApiAuthenticator", Auth)
+    monkeypatch.setattr(_time, "sleep", lambda s: None)
+    assert garmin._token("k") == "tok-1" and len(chamadas) == 3          # 2 erros 500, depois deu certo
+    assert garmin._token("k") == "tok-1" and len(chamadas) == 3          # reaproveitado do banco
+
+    garmin._esquecer_token()
+    chamadas.clear()
+
+    class Recusa(Auth):
+        def obtain_token(self, chave):
+            chamadas.append(chave)
+            raise Erro(401)
+
+    monkeypatch.setattr(garmin_personal_api, "PersonalApiAuthenticator", Recusa)
+    try:
+        garmin._token("k")
+        raise AssertionError("401 deveria subir")
+    except Erro:
+        pass
+    assert len(chamadas) == 1                                            # 4xx não repete
+    assert "instabilidade" in garmin.mensagem_de_erro(Erro(500)) and "ativa no Garmin Connect" in garmin.mensagem_de_erro(Erro(401))
