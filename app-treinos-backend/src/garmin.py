@@ -165,7 +165,7 @@ def _token(chave: str) -> str:
     if r:
         return r[0]
     ultimo: Exception | None = None
-    for espera in (0, 5, 20):
+    for espera in (0, 5):
         time.sleep(espera)
         try:
             with PersonalApiAuthenticator(bearer_token_cache_file="/tmp/garmin-token.json") as auth:
@@ -193,11 +193,19 @@ def _esquecer_token() -> None:
         conn.execute("UPDATE garmin_estado SET token = NULL, token_expira = NULL WHERE id = 1")
 
 
+def resposta_do_garmin(e: Exception) -> str:
+    """O texto que o Garmin mandou junto com o erro (ajuda a saber se é firewall, chave etc.)."""
+    t = getattr(e, "response_text", None) or ""
+    return " ".join(str(t).split())[:400]
+
+
 def mensagem_de_erro(e: Exception) -> str:
     """O que o app mostra quando a sincronização falha."""
     st = _status_http(e)
     if st is not None and st >= 500:
-        return f"O Garmin respondeu com erro interno (HTTP {st}). Costuma ser instabilidade do lado deles; nova tentativa na próxima hora."
+        # o Garmin recusa a troca da chave quando o pedido sai da AWS: quem renova o token é o seu computador
+        return ("O acesso ao Garmin venceu e só o seu computador consegue renová-lo. Ligue o computador "
+                "(a tarefa agendada renova sozinha) ou rode scripts\\enviar_token_garmin.py; depois toque em Sincronizar agora.")
     if st in (401, 403):
         return f"O Garmin recusou o acesso (HTTP {st}). Confira se a chave pessoal ainda está ativa no Garmin Connect."
     return f"{type(e).__name__}: {e}"
@@ -308,9 +316,12 @@ def handler(event, context):
         resultado = sincronizar(dias)
     except Exception as e:  # noqa: BLE001
         # a mensagem do erro vai para o app; a chave nunca aparece nela
+        print(f"Falha na sincronização: {type(e).__name__} {_status_http(e)} | resposta do Garmin: {resposta_do_garmin(e)!r}")
         if _status_http(e) in (401, 403):
             _esquecer_token()   # o token guardado pode ter sido invalidado; na próxima, pede outro
         _registrar(mensagem_de_erro(e).replace(os.getenv("GARMIN_PERSONAL_API_KEY", "") or "\0", "***"))
+        if _status_http(e) is not None:
+            raise RuntimeError(f"{mensagem_de_erro(e)} | resposta do Garmin: {resposta_do_garmin(e) or '(vazia)'}") from e
         raise
     _registrar(None)
     return resultado

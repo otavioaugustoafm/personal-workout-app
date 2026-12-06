@@ -25,3 +25,4 @@ dist/
 relatorio_garmin.txt
 garmin_bruto/
 connect-personal-api-key
+enviar_token_garmin.log

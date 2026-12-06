@@ -439,3 +439,19 @@ HTTP 500. Agora o token fica guardado no banco e é reaproveitado por ~24 h; se 
 1. No Neon, rode `migrations/007_token_garmin.sql`.
 2. Suba o `lambda.zip` novo na **`treino-sync`** e na **`treinos-api`**.
 3. Na `treino-sync`, rode o teste `primeira-carga` (`{"dias": 30}`) para recuperar os dias sem sincronizar.
+
+## Garmin: o token é renovado pelo seu computador
+
+O Garmin passou a recusar (HTTP 500) a troca da chave pelo token quando o pedido sai da AWS; da sua internet funciona.
+Então o seu computador renova o token (vale ~24 h) e grava no Neon, e a Lambda `treino-sync` faz o resto como antes.
+
+1. Em `app-treinos-backend\.env`, uma linha `DATABASE_URL=...` (a mesma da Lambda). O `.env` não vai para o GitHub.
+2. `py -m pip install garmin-connect-personal-api-python "psycopg[binary]" python-dotenv`
+3. Uma vez só, na pasta `app-treinos-backend`:
+   `powershell -ExecutionPolicy Bypass -File scripts\agendar_token_garmin.ps1`
+   Cria a tarefa "Treinos - token do Garmin": roda ao entrar no Windows e às 07:00 e 19:00 (ou assim que ligar).
+4. O resultado de cada execução fica em `app-treinos-backend\enviar_token_garmin.log`.
+
+Se o computador ficar mais de ~1 dia desligado, a sincronização pausa e o app avisa; ao ligar, a tarefa renova o token e a
+sincronização seguinte (de hora em hora) recupera os últimos 3 dias. Para buscar mais para trás, rode o teste `{"dias": 30}`.
+Para remover: `Unregister-ScheduledTask -TaskName "Treinos - token do Garmin"`.

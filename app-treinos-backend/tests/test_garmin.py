@@ -185,14 +185,14 @@ def test_token_guardado_e_tentativas(cliente, monkeypatch):
 
         def obtain_token(self, chave):
             chamadas.append(chave)
-            if len(chamadas) <= 2:
+            if len(chamadas) <= 1:
                 raise Erro(500)
             return type("T", (), {"access_token": "tok-1", "expires_at": _time.time() + 86400})()
 
     monkeypatch.setattr(garmin_personal_api, "PersonalApiAuthenticator", Auth)
     monkeypatch.setattr(_time, "sleep", lambda s: None)
-    assert garmin._token("k") == "tok-1" and len(chamadas) == 3          # 2 erros 500, depois deu certo
-    assert garmin._token("k") == "tok-1" and len(chamadas) == 3          # reaproveitado do banco
+    assert garmin._token("k") == "tok-1" and len(chamadas) == 2          # 1 erro 500, depois deu certo
+    assert garmin._token("k") == "tok-1" and len(chamadas) == 2          # reaproveitado do banco
 
     garmin._esquecer_token()
     chamadas.clear()
@@ -209,4 +209,4 @@ def test_token_guardado_e_tentativas(cliente, monkeypatch):
     except Erro:
         pass
     assert len(chamadas) == 1                                            # 4xx não repete
-    assert "instabilidade" in garmin.mensagem_de_erro(Erro(500)) and "ativa no Garmin Connect" in garmin.mensagem_de_erro(Erro(401))
+    assert "seu computador" in garmin.mensagem_de_erro(Erro(500)) and "ativa no Garmin Connect" in garmin.mensagem_de_erro(Erro(401))
