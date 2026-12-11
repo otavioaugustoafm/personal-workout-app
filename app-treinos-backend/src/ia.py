@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import requests
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from src import fatos
 from src.database import get_db_connection
@@ -273,16 +274,42 @@ def _padrao(d: dict) -> str:
     return "Semana padrão: " + ", ".join(f"{DIAS[i]} {NOMES_ITEM.get(x, x)}" for i, x in enumerate(d["padrao"]))
 
 
-def montar_contexto(tipo: str, chave: str, hoje: date) -> str:
+def _plano_dias(d: dict, plano: dict | None, dias: list[date]) -> list[str]:
+    """Item planejado de cada dia: o plano ajustado que o app mandou ou, sem ele, a semana padrão."""
+    ajustado = (plano or {}).get("dias") or {}
+    out = []
+    for x in dias:
+        it = ajustado.get(x.isoformat())
+        out.append(it if it in NOMES_ITEM else (d["padrao"][x.weekday()] if d["padrao"] else "OFF"))
+    return out
+
+
+def _txt_plano(d: dict, plano: dict | None, dia: date, n: int) -> str:
+    dias = [dia + timedelta(days=i) for i in range(n)]
+    itens = _plano_dias(d, plano, dias)
+    rotulos = ["hoje", "amanhã", "depois de amanhã"]
+    txt = "Planejado: " + ", ".join(f"{rotulos[i]} ({fatos.DIAS[x.weekday()]}) {NOMES_ITEM.get(it, it)}" for i, (x, it) in enumerate(zip(dias, itens)))
+    if d["padrao"]:
+        mudou = [f"{fatos.DIAS[x.weekday()]} seria {NOMES_ITEM.get(d['padrao'][x.weekday()])}" for x, it in zip(dias, itens)
+                 if it != d["padrao"][x.weekday()]]
+        if mudou:
+            txt += (". ATENÇÃO: a semana foi reorganizada pelo app (por faltas ou trocas); no padrão " + "; ".join(mudou)
+                    + ". Analise o treino planejado acima, não o do padrão.")
+    caiu = [NOMES_ITEM.get(x, x) for x in (plano or {}).get("caiu") or []]
+    if caiu:
+        txt += f" Saíram desta semana (não cabem mais): {', '.join(caiu)}."
+    return txt
+
+
+def montar_contexto(tipo: str, chave: str, hoje: date, plano: dict | None = None) -> str:
     """Só os dados que cada análise precisa, em texto compacto (gasta poucos tokens)."""
     partes: list[str] = [f"Hoje é {_dia(hoje.isoformat())}."]
     if tipo == "prontidao":
         dia = date.fromisoformat(chave)
         d = _carregar(dia - timedelta(days=60))
         partes.append(_padrao(d))
-        plan = [d["padrao"][(dia + timedelta(days=i)).weekday()] for i in range(3)] if d["padrao"] else []
-        if plan:
-            partes.append(f"Planejado: hoje {NOMES_ITEM.get(plan[0])}, amanhã {NOMES_ITEM.get(plan[1])}, depois {NOMES_ITEM.get(plan[2])}.")
+        plan = _plano_dias(d, plano, [dia + timedelta(days=i) for i in range(3)])
+        partes.append(_txt_plano(d, plano, dia, 3))
         hj = next((r for r in d["saude"] if r["data"] == chave), None)
         if hj and hj.get("prontidao"):
             partes.append("Hoje — " + _prontidao_txt(hj))
@@ -300,8 +327,7 @@ def montar_contexto(tipo: str, chave: str, hoje: date) -> str:
         dia = date.fromisoformat(chave)
         d = _carregar(dia - timedelta(days=60))
         partes.append(_padrao(d))
-        if d["padrao"]:
-            partes.append(f"Planejado: hoje {NOMES_ITEM.get(d['padrao'][dia.weekday()])}, amanhã {NOMES_ITEM.get(d['padrao'][(dia + timedelta(days=1)).weekday()])}.")
+        partes.append(_txt_plano(d, plano, dia, 2))
         hoje_s = [s for s in d["sessoes"] if s["data"] == chave]
         partes.append("Treinos de hoje:\n" + ("\n".join(linha_sessao(s) for s in hoje_s) or "nenhum registrado"))
         mud = [f"{NOMES_ITEM.get(s['item'])}: {m}" for s in hoje_s for m in fatos.mudancas(s, d["sessoes"])]
@@ -410,7 +436,7 @@ def _chamar(modelo: str, esforco: str, sistema: str, conteudo: str) -> tuple[str
     return texto, int(u.get("input_tokens") or 0), int(u.get("output_tokens") or 0)
 
 
-def analisar(tipo: str, chave: str, forcar: bool = False, auto: bool = False, chamar=None) -> dict:
+def analisar(tipo: str, chave: str, forcar: bool = False, auto: bool = False, chamar=None, plano: dict | None = None) -> dict:
     """Devolve a análise guardada, ou gera uma nova (respeitando o teto do mês)."""
     if tipo not in TIPOS:
         raise ValueError("Tipo de análise desconhecido.")
@@ -425,26 +451,26 @@ def analisar(tipo: str, chave: str, forcar: bool = False, auto: bool = False, ch
         raise LimiteAtingido(f"Teto do mês atingido (US$ {gasto:.2f}).")
     modelo, esforco, pedido = TIPOS[tipo]
     hoje = datetime.now(BRASILIA).date()
-    dados, contexto = montar_contexto(tipo, chave, hoje)
+    dados, contexto = montar_contexto(tipo, chave, hoje, plano)
     sistema = SISTEMA.format(contexto=contexto.strip() or "(sem descrição)")
     texto, tin, tout = (chamar or _chamar)(modelo, esforco, sistema, f"{pedido.format(chave=chave)}\n\nDados:\n{dados}")
     c = custo(modelo, tin, tout)
     with get_db_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            """INSERT INTO analises_ia (tipo, chave, modelo, texto, tokens_in, tokens_out, custo_usd)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
-               ON CONFLICT (tipo, chave) DO UPDATE SET modelo = EXCLUDED.modelo, texto = EXCLUDED.texto,
+            """INSERT INTO analises_ia (tipo, chave, modelo, texto, tokens_in, tokens_out, custo_usd, meta)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (tipo, chave) DO UPDATE SET modelo = EXCLUDED.modelo, texto = EXCLUDED.texto, meta = EXCLUDED.meta,
                  tokens_in = analises_ia.tokens_in + EXCLUDED.tokens_in, tokens_out = analises_ia.tokens_out + EXCLUDED.tokens_out,
                  custo_usd = analises_ia.custo_usd + EXCLUDED.custo_usd, criado_em = now()
                RETURNING *""",
-            (tipo, chave, modelo, texto, tin, tout, c),
+            (tipo, chave, modelo, texto, tin, tout, c, Jsonb({"plano": (plano or {}).get("dias")} if plano else None)),
         )
         return analise_para_api(cur.fetchone())
 
 
 def analise_para_api(r: dict) -> dict:
     return {"tipo": r["tipo"], "chave": r["chave"], "modelo": r["modelo"], "texto": r["texto"],
-            "custo_usd": float(r["custo_usd"]), "criado_em": r["criado_em"].isoformat()}
+            "custo_usd": float(r["custo_usd"]), "criado_em": r["criado_em"].isoformat(), "meta": r.get("meta")}
 
 
 def ler_ia() -> dict:

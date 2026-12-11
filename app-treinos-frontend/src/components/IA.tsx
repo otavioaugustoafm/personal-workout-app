@@ -1,7 +1,8 @@
 // Análises da IA (texto guardado no banco) e o cartão de prontidão do dia.
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DORES, fmtDateLong, isoToday, ITEMS, dow } from "../lib/dominio";
 import { corFaixa, fmtUsd, NOME_MODELO, type TipoIA } from "../lib/saude";
+import { planoProximos, type PlanoDias } from "../lib/semana";
 import { useStore } from "../lib/storeContext";
 
 /** Negrito com **texto** dentro de uma linha. */
@@ -29,30 +30,35 @@ export function TextoIA({ texto }: { texto: string }) {
 
 const tentadas = new Set<string>();
 
-interface Props { tipo: TipoIA; chave: string; titulo: string; auto?: boolean; vazio?: string }
+interface Props { tipo: TipoIA; chave: string; titulo: string; auto?: boolean; vazio?: string; plano?: PlanoDias }
 
-export function AnaliseIA({ tipo, chave, titulo, auto = false, vazio }: Props) {
+export function AnaliseIA({ tipo, chave, titulo, auto = false, vazio, plano }: Props) {
   const store = useStore();
   const ia = store.S.ia;
   const analise = ia?.analises.find((a) => a.tipo === tipo && a.chave === chave && a.texto.trim());
   const [gerando, setGerando] = useState(false);
   const [falhouAuto, setFalhouAuto] = useState(false);
   const id = tipo + ":" + chave;
-  const vaiGerarSozinho = auto && !analise && !!ia?.configurada && !falhouAuto && ia.gasto_mes < ia.limite_auto;
+  // a semana foi reorganizada depois da análise (ex.: marcou falta): o treino do dia mudou, então refaz sozinha
+  const planoHoje = plano?.dias[chave];
+  const planoUsado = analise?.meta?.plano?.[chave];
+  const desatualizada = !!analise && !!planoHoje && !!planoUsado && planoUsado !== planoHoje;
+  const vaiGerarSozinho = auto && (!analise || desatualizada) && !!ia?.configurada && !falhouAuto && ia.gasto_mes < ia.limite_auto;
+  const idPlano = id + ":" + (planoHoje || "");
 
   useEffect(() => {
-    if (!vaiGerarSozinho || tentadas.has(id)) return;
-    tentadas.add(id);
-    store.analisar(tipo, chave, { auto: true }).then((a) => { if (!a) setFalhouAuto(true); });
-  }, [vaiGerarSozinho, id, store, tipo, chave]);
+    if (!vaiGerarSozinho || tentadas.has(idPlano)) return;
+    tentadas.add(idPlano);
+    store.analisar(tipo, chave, { auto: true, forcar: desatualizada, plano }).then((a) => { if (!a) setFalhouAuto(true); });
+  }, [vaiGerarSozinho, idPlano, store, tipo, chave, plano, desatualizada]);
 
   if (!ia) return null;
   const gerar = async () => {
     setGerando(true);
-    await store.analisar(tipo, chave, { forcar: !!analise });
+    await store.analisar(tipo, chave, { forcar: !!analise, plano });
     setGerando(false);
   };
-  const ocupado = gerando || (vaiGerarSozinho && tentadas.has(id));
+  const ocupado = gerando || (vaiGerarSozinho && tentadas.has(idPlano));
   return (
     <section className="card ia">
       <div className="row">
@@ -70,6 +76,7 @@ export function AnaliseIA({ tipo, chave, titulo, auto = false, vazio }: Props) {
       ) : analise ? (
         <>
           <TextoIA texto={analise.texto} />
+          {desatualizada && <span className="sub">A semana mudou depois desta análise; atualizando…</span>}
           <span className="sub ia-meta">
             {NOME_MODELO[analise.modelo] || analise.modelo} · {new Date(analise.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
             {" · "}{fmtUsd(analise.custo_usd)} · mês: {fmtUsd(ia.gasto_mes)} de {fmtUsd(ia.limite)}
@@ -113,6 +120,7 @@ export function ProntidaoHoje() {
   const precisaSync = !!S.garmin && !dia?.sono && ultima > 20 * 60000;
   const [sincronizando, setSincronizando] = useState(false);
   const pediu = useRef(false);
+  const plano = useMemo(() => planoProximos(S), [S]);
 
   // abriu o app de manhã e o sono de hoje ainda não chegou: busca no Garmin uma vez, sem aviso
   useEffect(() => {
@@ -124,7 +132,8 @@ export function ProntidaoHoje() {
   if (!S.saude) return null;
   const p = dia?.prontidao;
   const treinouHoje = S.sessoes.some((x) => x.data === hoje && x.item !== "OFF" && !x.rapido);
-  const plano = S.padrao[dow(hoje)];
+  const planoHoje = plano.dias[hoje];
+  const mudou = planoHoje !== S.padrao[dow(hoje)];
   const sincronizar = async () => { setSincronizando(true); await store.sincronizarGarmin(); setSincronizando(false); };
   return (
     <div className="prontidao">
@@ -135,7 +144,7 @@ export function ProntidaoHoje() {
             <div className="pr-info">
               <span className="k">Prontidão de hoje</span>
               <b style={{ color: corFaixa(p.nota) }}>{p.faixa === "alta" ? "Pronto para treinar forte" : p.faixa === "moderada" ? "Treine, mas com controle" : "Dia de pegar leve"}</b>
-              <span className="sub">Planejado: {ITEMS[plano]?.nome || "—"}{!p.completa && " · nota parcial (faltam dados do relógio)"}</span>
+              <span className="sub">Planejado: {ITEMS[planoHoje]?.nome || "—"}{mudou && " (semana reorganizada)"}{!p.completa && " · nota parcial (faltam dados do relógio)"}</span>
             </div>
             <div className="pr-partes">
               {Object.entries(p.partes).map(([k, x]) => (
@@ -156,9 +165,9 @@ export function ProntidaoHoje() {
           </div>
         )}
       </div>
-      {p && <AnaliseIA tipo="prontidao" chave={hoje} titulo={`Antes do treino · ${fmtDateLong(hoje)}`} auto={!!dia?.sono} />}
+      {p && <AnaliseIA tipo="prontidao" chave={hoje} titulo={`Antes do treino · ${fmtDateLong(hoje)}`} auto={!!dia?.sono} plano={plano} />}
       {treinouHoje && (
-        <AnaliseIA tipo="pos" chave={hoje} titulo="Depois do treino"
+        <AnaliseIA tipo="pos" chave={hoje} titulo="Depois do treino" plano={plano}
           vazio="Treino de hoje registrado. Toque em Gerar análise para ver como foi contra o planejado e o que ajustar amanhã (Haiku 5.5, ~US$ 0,003)." />
       )}
     </div>

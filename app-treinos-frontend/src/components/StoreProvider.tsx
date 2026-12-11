@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { mensagemDeErro, rotas } from "../lib/api";
 import { isoToday, type Estado, type Sessao } from "../lib/dominio";
+import { planoProximos } from "../lib/semana";
 import type { Analise } from "../lib/saude";
 import { StoreCtx, type Store } from "../lib/storeContext";
 
@@ -65,7 +66,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   } : s);
   const analisar: Store["analisar"] = async (tipo, chave, op = {}) => {
     try {
-      const a = await rotas.analisar(tipo, chave, !!op.forcar, !!op.auto);
+      const a = await rotas.analisar(tipo, chave, !!op.forcar, !!op.auto, op.plano);
       guardarAnalise(a);
       return a;
     } catch (e) {
@@ -168,8 +169,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // a análise de hoje passa a considerar o que você escreveu
         const hoje = isoToday();
         if (d.data === hoje && S.ia?.configurada) {
-          if (S.ia.analises.some((a) => a.tipo === "prontidao" && a.chave === hoje)) analisar("prontidao", hoje, { forcar: true, auto: true });
-          if (S.ia.analises.some((a) => a.tipo === "pos" && a.chave === hoje)) analisar("pos", hoje, { forcar: true, auto: true });
+          const plano = planoProximos(S);
+          if (S.ia.analises.some((a) => a.tipo === "prontidao" && a.chave === hoje)) analisar("prontidao", hoje, { forcar: true, auto: true, plano });
+          if (S.ia.analises.some((a) => a.tipo === "pos" && a.chave === hoje)) analisar("pos", hoje, { forcar: true, auto: true, plano });
         }
         return true;
       } catch (e) {

@@ -184,3 +184,15 @@ export function checkPadrao(p: ItemId[]): { lvl: "bad" | "warn" | "info"; txt: s
     out.push({ lvl: "info", txt: "Algum treino aparece duas vezes. Se faltar um dia, o app tenta encaixar só uma vez cada." });
   return out;
 }
+
+/** O plano dos próximos dias como o app mostra (já reorganizado depois de faltas), para a IA analisar o treino certo. */
+export interface PlanoDias { dias: Record<string, ItemId>; caiu: ItemId[] }
+export function planoProximos(S: Estado, n = 3, today = isoToday()): PlanoDias {
+  const w = weekInfo(S, today);
+  const dias: Record<string, ItemId> = {};
+  for (let k = 0; k < n; k++) {
+    const d = addDays(today, k), i = w.dates.indexOf(d);
+    dias[d] = i >= 0 ? (mainItem(w.byDay[i]) || w.rec[i] || "OFF") : S.padrao[dow(d)];
+  }
+  return { dias, caiu: w.dropped };
+}

@@ -455,3 +455,12 @@ Então o seu computador renova o token (vale ~24 h) e grava no Neon, e a Lambda 
 Se o computador ficar mais de ~1 dia desligado, a sincronização pausa e o app avisa; ao ligar, a tarefa renova o token e a
 sincronização seguinte (de hora em hora) recupera os últimos 3 dias. Para buscar mais para trás, rode o teste `{"dias": 30}`.
 Para remover: `Unregister-ScheduledTask -TaskName "Treinos - token do Garmin"`.
+
+## Correção: análise do dia com a semana reorganizada
+
+As análises de antes e depois do treino agora usam o plano que o app mostra (reorganizado depois de faltas), não a
+semana padrão. Se a semana mudar depois de uma análise (ex.: você marca uma falta), a análise do dia é refeita sozinha.
+
+1. No Neon, rode `migrations/008_plano_analise.sql`.
+2. Suba o `lambda.zip` na **`treinos-api`** (a `treino-sync` não mudou).
+3. Publique o `app-treinos.zip` no GitHub.

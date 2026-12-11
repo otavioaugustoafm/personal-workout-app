@@ -149,3 +149,20 @@ def test_diario_fatos_e_pos(cliente, monkeypatch):
     assert len(cliente.get("/api/v1/ia/historico", params={"limite": 2}).json()) == 2
     assert cliente.put(f"/api/v1/diario/{hoje.isoformat()}", json={}).status_code == 204   # vazio apaga
     assert hoje.isoformat() not in {r["data"] for r in cliente.get("/api/v1/estado").json()["diario"]}
+
+
+def test_plano_ajustado(cliente, monkeypatch):
+    from src import ia
+    hoje = dt.date.today()
+    pedidos = []
+    monkeypatch.setattr(ia, "_chamar", lambda m, e, si, c: (pedidos.append(c) or "Análise.", 100, 10))
+    padrao_hoje = ia._carregar(hoje)["padrao"][hoje.weekday()]
+    outro = "D" if padrao_hoje != "D" else "A"
+    plano = {"dias": {hoje.isoformat(): outro}, "caiu": ["BK"]}
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "teste")
+    r = cliente.post("/api/v1/ia/prontidao", json={"chave": hoje.isoformat(), "plano": plano}).json()
+    assert f"hoje ({ia.fatos.DIAS[hoje.weekday()]}) {ia.NOMES_ITEM[outro]}" in pedidos[-1]
+    assert "reorganizada" in pedidos[-1] and f"seria {ia.NOMES_ITEM[padrao_hoje]}" in pedidos[-1] and "Bike indoor Z2" in pedidos[-1]
+    assert r["meta"] == {"plano": {hoje.isoformat(): outro}}
+    ia.analisar("pos", hoje.isoformat())                                  # sem plano: vale o padrão, sem aviso
+    assert "reorganizada" not in pedidos[-1]

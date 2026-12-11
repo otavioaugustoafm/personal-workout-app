@@ -16,6 +16,9 @@ class PedidoAnalise(BaseModel):
     chave: str = Field(..., min_length=1, max_length=40)
     forcar: bool = False   # gerar de novo mesmo se já existir
     auto: bool = False     # pedida pelo app sozinho (para no teto automático)
+    # plano dos próximos dias como o app mostra (já reorganizado depois de faltas): {"dias": {"2026-12-11": "D", ...},
+    # "caiu": ["C"]}. Sem ele, vale a semana padrão.
+    plano: dict | None = None
 
 
 @router.get("/historico")
@@ -29,7 +32,7 @@ def analisar(tipo: Tipo, pedido: PedidoAnalise):
     if not ia.configurada():
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="IA não configurada: falta ANTHROPIC_API_KEY na Lambda da API.")
     try:
-        analise = ia.analisar(tipo, pedido.chave, pedido.forcar, pedido.auto)
+        analise = ia.analisar(tipo, pedido.chave, pedido.forcar, pedido.auto, plano=pedido.plano)
     except ia.LimiteAtingido as e:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(e)) from e
     except ValueError as e:

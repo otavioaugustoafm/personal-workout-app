@@ -15,7 +15,10 @@ export interface Prontidao {
 export interface DiaSaude { data: string; sono: Sono | null; hrv: Hrv | null; resumo: ResumoDia | null; prontidao: Prontidao | null }
 
 export type TipoIA = "prontidao" | "pos" | "treino" | "semana" | "musculacao" | "cardio" | "sono";
-export interface Analise { tipo: TipoIA; chave: string; modelo: string; texto: string; custo_usd: number; criado_em: string }
+export interface Analise {
+  tipo: TipoIA; chave: string; modelo: string; texto: string; custo_usd: number; criado_em: string;
+  meta?: { plano?: Record<string, string> | null } | null;
+}
 export interface EstadoIA { analises: Analise[]; gasto_mes: number; limite_auto: number; limite: number; configurada: boolean }
 
 export const fmtHoras = (seg: number | null | undefined) =>
